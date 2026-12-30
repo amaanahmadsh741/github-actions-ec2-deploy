@@ -1,0 +1,38 @@
+name: Deploy website
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      HOST: ${{ secrets.EC2_HOST }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check website files
+        run: test -s site/index.html
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519
+
+      - name: Deploy
+        run: |
+          echo "$GITHUB_SHA" > site/version.txt
+          rsync -az --delete site/ "deploy@$HOST:/var/www/mysite/"
+
+      - name: Verify
+        run: test "$(curl -fsS "http://$HOST/version.txt")" = "$GITHUB_SHA"
